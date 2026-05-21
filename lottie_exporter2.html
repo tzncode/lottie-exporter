@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lottie Exporter - SVG Fidelity Engine</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lottie Web Player -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+  <!-- H264 MP4 Encoder (WASM) -->
+  <script src="https://unpkg.com/h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js"></script>
+  <!-- Gifshot -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gifshot/0.3.2/gifshot.min.js"></script>
+  
+  <style>
+    /* Patrón de transparencia */
+    .checkerboard {
+      background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%), 
+                        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), 
+                        linear-gradient(45deg, transparent 75%, #e2e8f0 75%), 
+                        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col justify-between font-sans">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur-md sticky top-0 z-50 px-6 py-4">
+    <div class="max-w-6xl mx-auto flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <span class="text-2xl">🎬</span>
+        <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
+          Lottie Converter
+        </h1>
+      </div>
+      <span class="text-xs text-slate-400 bg-slate-800 px-3 py-1 rounded-full border border-slate-700">Procesamiento Local</span>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-6xl mx-auto w-full p-6 flex-grow flex flex-col justify-center items-center">
+    
+    <!-- Zona de Carga -->
+    <div id="upload-zone" class="w-full max-w-2xl bg-slate-800/50 border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-2xl p-12 text-center cursor-pointer transition-all duration-300">
+      <input type="file" id="file-input" accept=".json" class="hidden" />
+      <div class="flex flex-col items-center space-y-4">
+        <span class="text-5xl">📁</span>
+        <h3 class="text-lg font-medium text-slate-200">Arrastra tu archivo Lottie (.json) aquí</h3>
+        <p class="text-sm text-slate-400">O haz clic para explorar en tu equipo</p>
+      </div>
+    </div>
+
+    <!-- Panel de Control y Previsualización -->
+    <div id="editor-panel" class="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 hidden">
+      
+      <!-- Columna Izquierda: Previsualización -->
+      <div class="lg:col-span-7 bg-slate-800/40 rounded-2xl border border-slate-800 p-6 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-4 border-b border-slate-800/60 pb-3">
+          <h3 class="font-medium text-slate-300">Previsualización (Motor SVG de Alta Fidelidad)</h3>
+          <button id="change-file-btn" class="text-xs text-indigo-400 hover:text-indigo-300 flex items-center space-x-1">
+            <span>🔄 Cambiar archivo</span>
+          </button>
+        </div>
+
+        <!-- SVG Container -->
+        <div class="relative w-full aspect-square bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center checkerboard">
+          <div id="lottie-container" class="w-full h-full max-w-full max-h-full flex items-center justify-center p-4"></div>
+        </div>
+
+        <!-- Controles Básicos de Reproducción -->
+        <div class="flex items-center justify-between mt-4 bg-slate-900/80 p-3 rounded-lg border border-slate-800">
+          <button id="play-pause-btn" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-sm font-medium transition-colors">
+            ⏸️ Pausar
+          </button>
+          <div class="text-xs text-slate-400 flex space-x-4">
+            <div>Fotogramas: <span id="info-frames" class="font-mono text-slate-200">-</span></div>
+            <div>FPS Original: <span id="info-fps" class="font-mono text-slate-200">-</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Columna Derecha: Configuración y Exportación -->
+      <div class="lg:col-span-5 flex flex-col space-y-6">
+        
+        <!-- Tarjeta de Ajustes -->
+        <div class="bg-slate-800/40 rounded-2xl border border-slate-800 p-6">
+          <h3 class="font-semibold text-slate-200 mb-4 pb-2 border-b border-slate-800/60 flex items-center space-x-2">
+            <span>⚙️</span> <span>Ajustes de Exportación</span>
+          </h3>
+
+          <div class="space-y-4">
+            <!-- Resolución -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Resolución (píxeles)</label>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <span class="text-[10px] text-slate-500 block mb-1">Ancho</span>
+                  <input type="number" id="width-input" value="512" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-slate-500 block mb-1">Alto</span>
+                  <input type="number" id="height-input" value="512" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Frecuencia de Imagen (FPS) -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Velocidad (FPS)</label>
+              <select id="fps-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500">
+                <option value="15">15 FPS</option>
+                <option value="24">24 FPS</option>
+                <option value="30" selected>30 FPS</option>
+                <option value="60">60 FPS</option>
+              </select>
+            </div>
+
+            <!-- Fondo de Color -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Fondo de la Animación</label>
+              <div class="flex items-center space-x-4">
+                <input type="color" id="bg-color-picker" value="#ffffff" class="w-10 h-10 rounded border border-slate-700 bg-transparent cursor-pointer" />
+                <div class="flex items-center space-x-2">
+                  <input type="checkbox" id="transparent-checkbox" class="rounded text-indigo-500 focus:ring-indigo-500 focus:ring-offset-slate-900 bg-slate-900 border-slate-700" />
+                  <label for="transparent-checkbox" class="text-xs text-slate-400">Fondo transparente (Solo GIF)</label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pestañas de Formato -->
+        <div class="bg-slate-800/40 rounded-2xl border border-slate-800 p-6">
+          <div class="flex border-b border-slate-800 mb-4">
+            <button id="tab-mp4" class="flex-1 py-2 text-center font-medium text-sm text-indigo-400 border-b-2 border-indigo-500 focus:outline-none">
+              MP4 (Video)
+            </button>
+            <button id="tab-gif" class="flex-1 py-2 text-center font-medium text-sm text-slate-400 hover:text-slate-200 border-b-2 border-transparent focus:outline-none">
+              GIF (Animación)
+            </button>
+          </div>
+
+          <!-- Parámetros específicos de MP4 -->
+          <div id="params-mp4" class="space-y-4">
+            <div>
+              <div class="flex justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                <span>Calidad / Tasa de bits</span>
+                <span id="bitrate-display" class="text-indigo-400">5000 kbps</span>
+              </div>
+              <input type="range" id="bitrate-slider" min="1000" max="20000" step="500" value="5000" class="w-full accent-indigo-500" />
+              <div class="flex justify-between text-[10px] text-slate-500">
+                <span>1000 kbps (Bajo)</span>
+                <span>20000 kbps (Alto)</span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500">
+              * Nota: Para videos MP4, la resolución final se ajustará automáticamente a un múltiplo de 2 para la codificación H.264.
+            </p>
+          </div>
+
+          <!-- Parámetros específicos de GIF -->
+          <div id="params-gif" class="space-y-4 hidden">
+            <div>
+              <div class="flex justify-between text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                <span>Resolución de color</span>
+                <span id="gif-quality-display" class="text-indigo-400">Media (10)</span>
+              </div>
+              <input type="range" id="gif-quality-slider" min="1" max="20" step="1" value="10" class="w-full accent-indigo-500" />
+              <div class="flex justify-between text-[10px] text-slate-500">
+                <span>Calidad Óptima (1)</span>
+                <span>Compresión Alta (20)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Botón de Exportar y Progreso -->
+          <div class="mt-6">
+            <button id="export-btn" class="w-full py-3 bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-600 hover:to-violet-600 active:scale-[0.98] transition-all rounded-xl font-semibold text-sm tracking-wide shadow-lg shadow-indigo-500/10">
+              Iniciar Conversión
+            </button>
+
+            <!-- Barra de Progreso -->
+            <div id="progress-container" class="mt-4 hidden space-y-2">
+              <div class="flex justify-between text-xs text-slate-400">
+                <span id="progress-status">Procesando...</span>
+                <span id="progress-percent" class="font-mono font-semibold">0%</span>
+              </div>
+              <div class="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+                <div id="progress-bar" class="bg-gradient-to-r from-indigo-500 to-violet-500 h-full w-0 transition-all duration-100"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="text-center py-6 text-xs text-slate-500 border-t border-slate-800 bg-slate-900/40">
+    <div class="max-w-6xl mx-auto px-6">
+      <p>Conversor de Lottie a MP4 & GIF. Renderizado híbrido SVG-to-Canvas fotograma a fotograma.</p>
+    </div>
+  </footer>
+
+  <script>
+    let currentLottieJson = null;
+    let lottieAnimation = null;
+    let exportFormat = 'mp4';
+    
+    const uploadZone = document.getElementById('upload-zone');
+    const fileInput = document.getElementById('file-input');
+    const editorPanel = document.getElementById('editor-panel');
+    const lottieContainer = document.getElementById('lottie-container');
+    
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    const changeFileBtn = document.getElementById('change-file-btn');
+    const infoFrames = document.getElementById('info-frames');
+    const infoFps = document.getElementById('info-fps');
+    
+    const widthInput = document.getElementById('width-input');
+    const heightInput = document.getElementById('height-input');
+    const fpsSelect = document.getElementById('fps-select');
+    const bgColorPicker = document.getElementById('bg-color-picker');
+    const transparentCheckbox = document.getElementById('transparent-checkbox');
+    
+    const tabMp4 = document.getElementById('tab-mp4');
+    const tabGif = document.getElementById('tab-gif');
+    const paramsMp4 = document.getElementById('params-mp4');
+    const paramsGif = document.getElementById('params-gif');
+    
+    const bitrateSlider = document.getElementById('bitrate-slider');
+    const bitrateDisplay = document.getElementById('bitrate-display');
+    const gifQualitySlider = document.getElementById('gif-quality-slider');
+    const gifQualityDisplay = document.getElementById('gif-quality-display');
+    
+    const exportBtn = document.getElementById('export-btn');
+    const progressContainer = document.getElementById('progress-container');
+    const progressBar = document.getElementById('progress-bar');
+    const progressPercent = document.getElementById('progress-percent');
+    const progressStatus = document.getElementById('progress-status');
+
+    // Eventos de Carga
+    uploadZone.addEventListener('click', () => fileInput.click());
+    uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('border-indigo-500', 'bg-slate-800/80'); });
+    uploadZone.addEventListener('dragleave', () => { uploadZone.classList.remove('border-indigo-500', 'bg-slate-800/80'); });
+    uploadZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      uploadZone.classList.remove('border-indigo-500', 'bg-slate-800/80');
+      const file = e.dataTransfer.files[0];
+      if (file && (file.type === 'application/json' || file.name.endsWith('.json'))) {
+        handleFile(file);
+      } else {
+        alert('Por favor, selecciona un archivo JSON de Lottie válido.');
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) handleFile(file);
+    });
+
+    changeFileBtn.addEventListener('click', () => {
+      if (lottieAnimation) lottieAnimation.destroy();
+      currentLottieJson = null;
+      lottieContainer.innerHTML = '';
+      editorPanel.classList.add('hidden');
+      uploadZone.classList.remove('hidden');
+      fileInput.value = '';
+    });
+
+    playPauseBtn.addEventListener('click', () => {
+      if (lottieAnimation) {
+        if (lottieAnimation.isPaused) {
+          lottieAnimation.play();
+          playPauseBtn.textContent = '⏸️ Pausar';
+        } else {
+          lottieAnimation.pause();
+          playPauseBtn.textContent = '▶️ Reproducir';
+        }
+      }
+    });
+
+    // Pestañas de Formato
+    tabMp4.addEventListener('click', () => {
+      exportFormat = 'mp4';
+      tabMp4.className = "flex-1 py-2 text-center font-medium text-sm text-indigo-400 border-b-2 border-indigo-500 focus:outline-none";
+      tabGif.className = "flex-1 py-2 text-center font-medium text-sm text-slate-400 hover:text-slate-200 border-b-2 border-transparent focus:outline-none";
+      paramsMp4.classList.remove('hidden');
+      paramsGif.classList.add('hidden');
+      transparentCheckbox.checked = false;
+      transparentCheckbox.disabled = true;
+    });
+
+    tabGif.addEventListener('click', () => {
+      exportFormat = 'gif';
+      tabGif.className = "flex-1 py-2 text-center font-medium text-sm text-indigo-400 border-b-2 border-indigo-500 focus:outline-none";
+      tabMp4.className = "flex-1 py-2 text-center font-medium text-sm text-slate-400 hover:text-slate-200 border-b-2 border-transparent focus:outline-none";
+      paramsGif.classList.remove('hidden');
+      paramsMp4.classList.add('hidden');
+      transparentCheckbox.disabled = false;
+    });
+
+    bitrateSlider.addEventListener('input', (e) => { bitrateDisplay.textContent = `${e.target.value} kbps`; });
+    gifQualitySlider.addEventListener('input', (e) => {
+      const val = parseInt(e.target.value);
+      let desc = 'Media';
+      if (val <= 4) desc = 'Óptima';
+      else if (val <= 8) desc = 'Alta';
+      else if (val >= 15) desc = 'Compresión Fuerte';
+      gifQualityDisplay.textContent = `${desc} (${val})`;
+    });
+
+    function handleFile(file) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const json = JSON.parse(e.target.result);
+          if (!json.v || !json.layers) {
+            throw new Error("Formato Lottie no reconocido.");
+          }
+          currentLottieJson = json;
+          
+          widthInput.value = json.w || 512;
+          heightInput.value = json.h || 512;
+          
+          const jsonFps = Math.round(json.fr) || 30;
+          if ([15, 24, 30, 60].includes(jsonFps)) {
+            fpsSelect.value = jsonFps;
+          } else {
+            const customOption = document.createElement('option');
+            customOption.value = jsonFps;
+            customOption.textContent = `${jsonFps} FPS (Origen)`;
+            fpsSelect.appendChild(customOption);
+            fpsSelect.value = jsonFps;
+          }
+
+          initLottiePlayer(json);
+          uploadZone.classList.add('hidden');
+          editorPanel.classList.remove('hidden');
+        } catch (err) {
+          alert('Error al leer el archivo Lottie: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Inicializar el renderizador SVG nativo para máxima fidelidad
+    function initLottiePlayer(json) {
+      if (lottieAnimation) lottieAnimation.destroy();
+      lottieContainer.innerHTML = '';
+
+      lottieAnimation = lottie.loadAnimation({
+        container: lottieContainer,
+        renderer: 'svg', // Forzamos SVG en la interfaz para ver todas las capas correctamente
+        loop: true,
+        autoplay: true,
+        animationData: json
+      });
+
+      lottieAnimation.addEventListener('DOMLoaded', () => {
+        infoFrames.textContent = lottieAnimation.totalFrames;
+        infoFps.textContent = Math.round(lottieAnimation.frameRate);
+      });
+    }
+
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+
+    // Función crucial: Extrae el SVG activo y lo pinta de forma asíncrona sobre un Canvas a alta resolución
+    function renderSvgFrameToCanvas(animation, frameTime, targetCanvas, width, height, bgColor) {
+      return new Promise((resolve, reject) => {
+        try {
+          // Posicionar la animación en el cuadro deseado de manera síncrona
+          animation.goToAndStop(frameTime, true);
+          
+          const svgElement = lottieContainer.querySelector('svg');
+          if (!svgElement) {
+            return reject(new Error("No se ha encontrado el elemento SVG en la estructura Lottie."));
+          }
+
+          // Clonar el SVG para no distorsionar el visor del usuario mientras exportamos
+          const clonedSvg = svgElement.cloneNode(true);
+          clonedSvg.setAttribute('width', width);
+          clonedSvg.setAttribute('height', height);
+          clonedSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+
+          // Serializar SVG a String
+          const svgString = new XMLSerializer().serializeToString(clonedSvg);
+          const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(svgBlob);
+          
+          const img = new Image();
+          img.onload = () => {
+            const ctx = targetCanvas.getContext('2d');
+            ctx.clearRect(0, 0, width, height);
+            
+            // Dibujar el fondo de color si no es transparente
+            if (bgColor && bgColor !== 'transparent') {
+              ctx.fillStyle = bgColor;
+              ctx.fillRect(0, 0, width, height);
+            }
+            
+            // Pintar la imagen SVG renderizada en el Canvas
+            ctx.drawImage(img, 0, 0, width, height);
+            URL.revokeObjectURL(url);
+            resolve();
+          };
+          
+          img.onerror = (e) => {
+            URL.revokeObjectURL(url);
+            reject(new Error("Error al convertir el cuadro vectorial a mapa de bits."));
+          };
+          
+          img.src = url;
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }
+
+    function toggleControls(disable) {
+      exportBtn.disabled = disable;
+      changeFileBtn.disabled = disable;
+      widthInput.disabled = disable;
+      heightInput.disabled = disable;
+      fpsSelect.disabled = disable;
+      bgColorPicker.disabled = disable;
+      transparentCheckbox.disabled = disable;
+      bitrateSlider.disabled = disable;
+      gifQualitySlider.disabled = disable;
+      
+      if (disable) {
+        exportBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        progressContainer.classList.remove('hidden');
+      } else {
+        exportBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        progressContainer.classList.add('hidden');
+      }
+    }
+
+    exportBtn.addEventListener('click', async () => {
+      if (!currentLottieJson || !lottieAnimation) return;
+
+      toggleControls(true);
+      lottieAnimation.pause();
+      playPauseBtn.textContent = '▶️ Reproducir';
+
+      let targetWidth = parseInt(widthInput.value) || 512;
+      let targetHeight = parseInt(heightInput.value) || 512;
+      
+      if (exportFormat === 'mp4') {
+        // Redondear dimensiones a múltiplos de 2 para cumplir requisitos de H.264
+        targetWidth = Math.ceil(targetWidth / 2) * 2;
+        targetHeight = Math.ceil(targetHeight / 2) * 2;
+        widthInput.value = targetWidth;
+        heightInput.value = targetHeight;
+      }
+
+      const originalFps = lottieAnimation.frameRate || 30;
+      const targetFps = parseInt(fpsSelect.value) || 30;
+      const durationSeconds = lottieAnimation.totalFrames / originalFps;
+      const totalFramesToExport = Math.floor(durationSeconds * targetFps);
+      
+      const bgColor = transparentCheckbox.checked && exportFormat === 'gif' ? 'transparent' : bgColorPicker.value;
+
+      if (exportFormat === 'mp4') {
+        await exportToMP4(targetWidth, targetHeight, targetFps, totalFramesToExport, originalFps, bgColor);
+      } else {
+        await exportToGIF(targetWidth, targetHeight, targetFps, totalFramesToExport, originalFps, bgColor);
+      }
+    });
+
+    async function exportToMP4(width, height, fps, totalFrames, originalFps, bgColor) {
+      try {
+        progressStatus.textContent = 'Inicializando biblioteca multimedia WebAssembly...';
+        progressBar.style.width = '0%';
+        progressPercent.textContent = '0%';
+
+        const encoder = await HME.createH264MP4Encoder();
+        encoder.width = width;
+        encoder.height = height;
+        encoder.frameRate = fps;
+        encoder.kbps = parseInt(bitrateSlider.value);
+        encoder.outputFilename = 'export.mp4';
+        encoder.initialize();
+
+        const offscreenCanvas = document.createElement('canvas');
+        offscreenCanvas.width = width;
+        offscreenCanvas.height = height;
+
+        for (let i = 0; i < totalFrames; i++) {
+          const currentTimestamp = (i / fps) * originalFps;
+          
+          // Renderizar el fotograma del SVG al canvas intermedio
+          await renderSvgFrameToCanvas(lottieAnimation, currentTimestamp, offscreenCanvas, width, height, bgColor);
+
+          const ctx = offscreenCanvas.getContext('2d');
+          const imgData = ctx.getImageData(0, 0, width, height);
+          const rawBuffer = new Uint8Array(imgData.data.buffer);
+          
+          encoder.addFrameRgba(rawBuffer);
+
+          const pct = Math.floor((i / totalFrames) * 90);
+          progressBar.style.width = `${pct}%`;
+          progressPercent.textContent = `${pct}%`;
+          progressStatus.textContent = `Procesando fotograma ${i + 1} de ${totalFrames}...`;
+
+          await nextFrame();
+        }
+
+        progressStatus.textContent = 'Codificando fotogramas en video H.264...';
+        progressBar.style.width = '95%';
+        progressPercent.textContent = '95%';
+        await nextFrame();
+
+        encoder.finalize();
+        const finalData = encoder.FS.readFile('export.mp4');
+        const videoBlob = new Blob([finalData], { type: 'video/mp4' });
+        const videoUrl = URL.createObjectURL(videoBlob);
+
+        const downloadLink = document.createElement('a');
+        downloadLink.href = videoUrl;
+        downloadLink.download = 'animacion.mp4';
+        downloadLink.click();
+
+        encoder.delete();
+        
+        progressBar.style.width = '100%';
+        progressPercent.textContent = '100%';
+        progressStatus.textContent = '¡Video exportado correctamente!';
+      } catch (err) {
+        console.error(err);
+        alert('Error durante la codificación MP4: ' + err.message);
+      } finally {
+        setTimeout(() => {
+          toggleControls(false);
+          lottieAnimation.play();
+          playPauseBtn.textContent = '⏸️ Pausar';
+        }, 1500);
+      }
+    }
+
+    async function exportToGIF(width, height, fps, totalFrames, originalFps, bgColor) {
+      try {
+        progressStatus.textContent = 'Extrayendo cuadros vectoriales...';
+        progressBar.style.width = '0%';
+        progressPercent.textContent = '0%';
+
+        const capturedFrames = [];
+        const offscreenCanvas = document.createElement('canvas');
+        offscreenCanvas.width = width;
+        offscreenCanvas.height = height;
+
+        for (let i = 0; i < totalFrames; i++) {
+          const currentTimestamp = (i / fps) * originalFps;
+          
+          await renderSvgFrameToCanvas(lottieAnimation, currentTimestamp, offscreenCanvas, width, height, bgColor);
+
+          capturedFrames.push(offscreenCanvas.toDataURL('image/png'));
+
+          const pct = Math.floor((i / totalFrames) * 45);
+          progressBar.style.width = `${pct}%`;
+          progressPercent.textContent = `${pct}%`;
+          progressStatus.textContent = `Procesando fotograma ${i + 1} de ${totalFrames}...`;
+
+          await nextFrame();
+        }
+
+        progressStatus.textContent = 'Generando archivo de animación GIF (esto puede tardar unos segundos)...';
+        progressBar.style.width = '55%';
+        progressPercent.textContent = '55%';
+        await nextFrame();
+
+        const qualityValue = parseInt(gifQualitySlider.value);
+        const frameInterval = 1 / fps;
+
+        gifshot.createGIF({
+          images: capturedFrames,
+          gifWidth: width,
+          gifHeight: height,
+          interval: frameInterval,
+          numFrames: totalFrames,
+          sampleInterval: qualityValue,
+        }, function (obj) {
+          if (!obj.error) {
+            progressBar.style.width = '100%';
+            progressPercent.textContent = '100%';
+            progressStatus.textContent = '¡GIF exportado correctamente!';
+
+            const downloadLink = document.createElement('a');
+            downloadLink.href = obj.image;
+            downloadLink.download = 'animacion.gif';
+            downloadLink.click();
+          } else {
+            alert('Error en el generador de GIF: ' + obj.error);
+          }
+          
+          setTimeout(() => {
+            toggleControls(false);
+            lottieAnimation.play();
+            playPauseBtn.textContent = '⏸️ Pausar';
+          }, 1500);
+        });
+
+      } catch (err) {
+        alert('Ocurrió un error al procesar el archivo GIF: ' + err.message);
+        toggleControls(false);
+      }
+    }
+  </script>
+</body>
+</html>
